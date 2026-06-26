@@ -14,10 +14,11 @@ authors = [
 dependencies = [
   "loguru>=0.7.3,<0.8",
   "argh>=0.31.3,<0.32",
+  "compact-json>=1.8.2",
 ]
 
 [project.scripts]
-nate_compact_jdump = "nate_compact_jdump.cli:cli"
+nate_compact_jdump = "nate_compact_jdump.jdump:main"
 
 [dependency-groups]
 dev = [
