@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
-nate_compact_jdump = "nate_compact_jdump.jdump:main"
+nate_compact_jdump = "nate_compact_jdump.cli:main"
 
 [dependency-groups]
 dev = [
