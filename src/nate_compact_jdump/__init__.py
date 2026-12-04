@@ -1,7 +1,0 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Created on 2026-06-02T20:35:43-04:00
-
-@author: nate
-"""
