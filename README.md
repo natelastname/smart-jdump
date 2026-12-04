@@ -1,7 +1,9 @@
 # smart-jdump
 
-Format JSON using compact, two-space-indented layouts. You can redact selected
-keys and shorten long strings before displaying or writing the result.
+`smart-jdump` formats JSON for easier reading. It keeps short, simple arrays
+and objects on one line and expands larger structures with two-space
+indentation. You can also redact fields by key and shorten long string values
+before printing or saving the result.
 
 ## Install
 
@@ -11,28 +13,71 @@ and prefix the commands below with `uv run`.
 
 ## Command line
 
-```sh
-smart-jdump input.json
-smart-jdump input.json --inplace --width 100
-cat input.json | smart-jdump --stdin --redact password --redact token
-smart-jdump input.json --max-string-length 80 --no-compact description
-smart-jdump-generate fixtures/sample.json --seed 42
+Save this JSON as `request.json`.
+
+```json
+{"service":"billing","retry_delays":[1,2,5],"request":{
+"headers":{"Authorization":"Bearer demo-token","Accept":"application/json"},
+"credentials":{"user":"sam","password":"demo-password"},
+"message":"Request accepted and queued for overnight processing."}}
 ```
 
-The formatter writes to stdout unless you pass `--inplace`. It detects the
-terminal width by default. `--width` sets the target width for inline
-containers. Long individual values can exceed that width.
-`python -m smart_jdump` runs the same formatter.
+Run the formatter with the keys you want to redact.
 
-Redaction matches exact, case-sensitive keys at any depth and replaces
-their values with `"<redacted>"`. The redaction marker stays intact when
-truncation is enabled. Truncation keeps both ends of a shortened string
-around `[...]` when space allows. A `--no-compact` key protects its string
-value and strings in arrays under that key. Inside a nested object, each
-key controls its own exemption. Both key options can be repeated.
+```sh
+smart-jdump request.json --width 76 \
+  --redact Authorization --redact credentials \
+  --max-string-length 26
+```
 
-The generator writes a sample JSON document. Use `--max-depth` and
-`--max-breadth` to limit nesting and children per container.
+The command prints this JSON.
+
+```json
+{
+  "service": "billing",
+  "retry_delays": [1, 2, 5],
+  "request": {
+    "headers": {"Authorization": "<redacted>", "Accept": "application/json"},
+    "credentials": "<redacted>",
+    "message": "Request ac[...]processing."
+  }
+}
+```
+
+The retry delays stay on one line, and the larger request object expands.
+The string limit includes the `[...]` marker. When space allows, truncation
+keeps text from both ends of the original string.
+
+### How redaction works
+
+Redaction is opt-in. Each `--redact KEY` (or `-r KEY`) matches an exact,
+case-sensitive property name at any depth, including inside objects in arrays.
+The key stays in the output, and its entire value becomes the JSON string
+`"<redacted>"`. In the example, this replaces the authorization header string
+and the whole credentials object. Repeat the flag to select more keys.
+The redaction marker stays intact when truncation is enabled.
+
+### Other ways to run it
+
+```sh
+smart-jdump request.json
+smart-jdump --stdin --redact Authorization < request.json
+smart-jdump request.json --max-string-length 80 --no-compact message
+smart-jdump request.json --inplace --width 100
+smart-jdump-generate sample.json --seed 42
+```
+
+The formatter writes to standard output by default. Redirect it with
+`> formatted.json` to save a separate copy. Use `--inplace` to replace the input
+file. The CLI uses your terminal width by default. `--width` sets the target
+width for inline containers, and long individual values may exceed it.
+
+Repeat `--no-compact KEY` to exempt more than one key from truncation. An exempt
+key protects its string value or the strings in its array value, including
+nested arrays. Each key in a nested object controls its own exemption.
+
+`python -m smart_jdump` runs the same formatter. `smart-jdump-generate` writes a
+sample document with optional `--max-depth` and `--max-breadth` limits.
 
 ## Python library
 
