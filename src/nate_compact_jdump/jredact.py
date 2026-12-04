@@ -7,13 +7,13 @@ Created on 2026-06-28T16:25:52-04:00
 from typing import Annotated, Any
 
 
-def redact_keys(data: Any, redact_keys: set[str]) -> Any:
+def redact_keys(data: Any, keys_to_redact: set[str]) -> Any:
     if isinstance(data, list):
-        return [redact_keys(item, redact_keys) for item in data]
+        return [redact_keys(item, keys_to_redact) for item in data]
 
     if isinstance(data, dict):
         return {
-            key: "<redacted>" if key in redact_keys else redact_keys(value, redact_keys)
+            key: "<redacted>" if key in keys_to_redact else redact_keys(value, keys_to_redact)
             for key, value in data.items()
         }
     return data

@@ -13,4 +13,4 @@ TODO
 
 ## License
 
-MIT / Expat
+MIT / Expa
