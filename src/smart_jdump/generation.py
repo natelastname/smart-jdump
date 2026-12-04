@@ -1,31 +1,22 @@
-# -*- coding: utf-8 -*-
-"""Generation CLI for nate_compact_jdump.
+"""Shape-driven random JSON generation for testing redaction and truncation."""
 
-Generates random JSON test inputs using a shape-driven algorithm that
-constructs nested dict/list structures and fills them with values
-chosen to exercise truncation and redaction behavior.
-"""
-from __future__ import annotations
-
-import json
 import random
-from copy import deepcopy
-from pathlib import Path
-from typing import Any, Annotated, List, Optional, Tuple
+from typing import Any
 
-import typer
-
-JSON = Any
-Shape = dict[str, Any]
-Step = Tuple[str, Any]
-PathType = Tuple[Step, ...]
+type Shape = dict[str, Any]
+type JSONValue = str | int | float | bool | None | list[JSONValue] | dict[
+    str, JSONValue
+]
 
 
 def random_string(rng: random.Random, max_len: int = 200) -> str:
     """Generate a random string of up to ``max_len`` characters."""
     length = rng.randint(0, max_len)
     alphabet = (
-        "abcdefghijklmnopqrstuvwxyz" "ABCDEFGHIJKLMNOPQRSTUVWXYZ" "0123456789" " _-!@#$%^&*()"
+        "abcdefghijklmnopqrstuvwxyz"
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        "0123456789"
+        " _-!@#$%^&*()"
     )
     return "".join(rng.choice(alphabet) for _ in range(length))
 
@@ -37,48 +28,6 @@ def random_key(rng: random.Random) -> str:
         return rng.choice(base_keys)
     return random_string(rng, max_len=16)
 
-
-def random_json_value(
-    rng: random.Random,
-    *,
-    max_depth: int = 3,
-    max_breadth: int = 5,
-) -> JSON:
-    """Generate a random JSON-like value (nested dict/list/primitives)."""
-    if max_depth <= 0:
-        choice = rng.choice(["str", "int", "float", "bool", "null"])
-    else:
-        choice = rng.choice(["str", "int", "float", "bool", "null", "list", "dict"])
-
-    if choice == "str":
-        max_len = 400 if rng.random() < 0.3 else 40
-        return random_string(rng, max_len=max_len)
-    if choice == "int":
-        return rng.randint(-10_000, 10_000)
-    if choice == "float":
-        return rng.uniform(-10_000, 10_000)
-    if choice == "bool":
-        return bool(rng.getrandbits(1))
-    if choice == "null":
-        return None
-    if choice == "list":
-        length = rng.randint(0, max_breadth)
-        return [
-            random_json_value(rng, max_depth=max_depth - 1, max_breadth=max_breadth)
-            for _ in range(length)
-        ]
-    if choice == "dict":
-        length = rng.randint(0, max_breadth)
-        return {
-            random_key(rng): random_json_value(
-                rng,
-                max_depth=max_depth - 1,
-                max_breadth=max_breadth,
-            )
-            for _ in range(length)
-        }
-
-# --- Shape-driven JSON generator -------------------------------------------------
 
 # Key pools for semantic roles. These are useful to exercise redaction and
 # no-compact behavior in the main CLI.
@@ -267,9 +216,6 @@ def generate_root_shape(
 ) -> Shape:
     """Generate a non-trivial root shape (never a bare scalar)."""
 
-    if max_depth <= 0:
-        max_depth = 1
-
     # Force the root to be an object or array so that we always get a
     # structured document with at least one non-root node.
     if rng.random() < 0.6:
@@ -287,7 +233,7 @@ def generate_root_shape(
     )
 
 
-def realize_scalar(rng: random.Random, shape: Shape) -> JSON:
+def realize_scalar(rng: random.Random, shape: Shape) -> JSONValue:
     """Realize a scalar shape into a concrete JSON value."""
 
     scalar_type = shape["scalar_type"]
@@ -313,7 +259,7 @@ def realize_scalar(rng: random.Random, shape: Shape) -> JSON:
     return random_string(rng, max_len=32)
 
 
-def realize_shape(rng: random.Random, shape: Shape) -> JSON:
+def realize_shape(rng: random.Random, shape: Shape) -> JSONValue:
     """Realize a full shape tree into a concrete JSON value."""
 
     kind = shape["kind"]
@@ -332,7 +278,7 @@ def realize_shape(rng: random.Random, shape: Shape) -> JSON:
         return [realize_shape(rng, element_shape) for _ in range(length)]
 
     if kind == "object":
-        result: dict[str, JSON] = {}
+        result: dict[str, JSONValue] = {}
         for field in shape["fields"]:
             key = field["key"]
             child_shape = field["shape"]
@@ -342,62 +288,19 @@ def realize_shape(rng: random.Random, shape: Shape) -> JSON:
     # Unknown kind; fall back to a scalar.
     return realize_scalar(rng, generate_scalar_shape(rng))
 
-def generate(
-    outpath: Annotated[
-        Path,
-        typer.Argument(
-            help="File to write generated JSON test input to.",
-        ),
-    ],
-    max_depth: Annotated[
-        int,
-        typer.Option(
-            "--max-depth",
-            help="Maximum nesting depth of the generated JSON tree.",
-        ),
-    ] = 4,
-    max_breadth: Annotated[
-        int,
-        typer.Option(
-            "--max-breadth",
-            help="Maximum number of children per dict/list node.",
-        ),
-    ] = 5,
-    seed: Annotated[
-        Optional[int],
-        typer.Option(
-            "--seed",
-            help="Random seed for reproducible generation.",
-        ),
-    ] = None,
-) -> None:
-    """Generate a random JSON test input and write it to ``OUTPATH``.
 
-    The generated structure is built from a shape tree that controls
-    nesting and branching, then realized into concrete values.
-    """
+def generate_json(
+    *,
+    seed: int | None = None,
+    max_depth: int = 4,
+    max_breadth: int = 5,
+) -> JSONValue:
+    """Generate a JSON object or array with optional reproducibility via a seed."""
+    if max_depth < 1:
+        raise ValueError("max_depth must be at least 1")
+    if max_breadth < 1:
+        raise ValueError("max_breadth must be at least 1")
 
-    rng = random.Random(seed) if seed is not None else random.Random()
-
-    shape = generate_root_shape(
-        rng,
-        max_depth=max_depth,
-        max_breadth=max_breadth,
-    )
-    data = realize_shape(rng, shape)
-
-    outpath.parent.mkdir(parents=True, exist_ok=True)
-    with outpath.open("w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-    typer.echo(f"Wrote random JSON test input to {outpath}")
-
-
-def cli() -> None:
-    """Entry point for the generation Typer command."""
-
-    typer.run(generate)
-
-
-if __name__ == "__main__":
-    cli()
+    rng = random.Random(seed)
+    shape = generate_root_shape(rng, max_depth=max_depth, max_breadth=max_breadth)
+    return realize_shape(rng, shape)
